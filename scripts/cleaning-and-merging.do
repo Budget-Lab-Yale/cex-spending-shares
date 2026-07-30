@@ -1,7 +1,18 @@
+/* Cleaning and merging 
+Author: Melody HG
+
+Main objective: Manipulate FMLI to build tables
+End result: Data frame of stats that are used to build the replication tables
+
+*/
+
 clear all 
 set more off 
 
 cd "C:\Users\mh2892\Documents\CEX"
+
+// start with total means and see how that works 
+// look into cq and pq and timing thing 
 
 // have to stack previous quarters of data to get avg annual expenditure.
 use "raw-data\intrvw24\2024\fmli241x", clear
@@ -45,6 +56,7 @@ gen neg_inc_marker = 1 if fincbtxm < 0
 	replace fincbtxm = 0 if fincbtxm < 0
 	
 // Creating the deciles via the table on the website 
+/* Switch to calculating within the data for the deciles
 gen cutpoints = .
 	replace cutpoints = 15000 if _n == 1
 	replace cutpoints = 30000 if _n == 2
@@ -54,8 +66,10 @@ gen cutpoints = .
 	replace cutpoints = 100000 if _n == 6
 	replace cutpoints = 150000 if _n == 7
 	replace cutpoints = 200000 if _n == 8
+	*/
 
-	xtile decile = fincbtxm [pw=finlwt21], cutpoints(cutpoints)
+	xtile decile = fincbtxm [pw=finlwt21], nq(10)
+	tablist decile fincbtax
 	
 	// need to take totals across the different quarters
 	
@@ -77,25 +91,31 @@ gen cutpoints = .
 
 		
 		gen pop = .
-		//bysort decile: 
+		
 		replace pop = (finlwt21/4)*(mo_scope/3)
 		tablist pop
 		
+		bysort decile: gen pop_decile = (finlwt21/4)*(mo_scope/3)
+		tablist pop_decile decile
+
 		
 	//	bysort decile: egen denominator = total(pop)
 	//	tab denominator,m
 		
 		
-//pop weights seem reasonable
-		bysort decile: egen pop_check = total(pop) 
+	//pop weights seem reasonable
+		bysort decile: egen pop_check = total(pop_decile) 
 		tab decile, summarize(pop_check)
-		drop pop_check cutpoints
+		drop pop_check 
 		
+		
+	//WEBSITE METHOD	
 		// for q2, 3 and 4 I need to aggregage -cq and -pq expenditures 
 		// for q5 only use pq
 		// for q1 only use cq
-// going to have to recode all of the variables so that we can get something that resembles what it actually is 
-
+		
+	// RICCO METHOD
+		// Try to add cq and pq regardless 
 
 	foreach x of varlist grocercq fdawaycq alcbevcq /// 
 	houscq sheltcq owndwecq proptxcq mrpinscq othlodcq utilcq ///
@@ -108,11 +128,169 @@ gen cutpoints = .
 	cashcocq perinscq lifinscq ///
 	{
     local pqvar = subinstr("`x'", "cq", "pq", .)
-	replace `x' = `x' + `pqvar' if inlist(survey_marker, 2, 3 ,4)
-	replace `x' = `pqvar' if survey_marker == 5
+	
+	gen `x'_website = .
+		replace `x'_website = `x' + `pqvar' if inlist(survey_marker, 2, 3 ,4)
+		replace `x'_website = `pqvar' if survey_marker == 5
+		replace `x'_website = `x' if survey_marker == 1
+	
+	gen `x'_ricco = .
+		replace `x'_ricco = `x' + `pqvar'
+		
 	}
 	
+	// I also have to find the shares
+	
+	// pop already exists on the uncollapsed data from earlier in your script
+	
+		//Doing this both by the totals and by deciles
+	preserve 
+		collapse (sum) pop 
+		gen merge_key = 1 
+		
+		tempfile pop_sum 
+		save `pop_sum', replace
+	restore 
+	
+	
+	/// Annual income variable. This variable is already in an annual format. This is just reweighting it relative to the equations online
+	preserve 
+		gen fincbtxm_wtd = fincbtxm * pop
 
+		collapse (sum) fincbtxm_wtd pop
+
+		gen fincbtxm_annual = fincbtxm_wtd / pop
+		
+		keep *_annual 
+		gen merge_key = 1
+		
+		tempfile fin_annual
+		save `fin_annual', replace
+	restore 
+	
+	// There is no real documentation on how to do the shares. Going with general intuition
+	preserve
+		collapse (sum) *_website *_ricco [pw = finlwt21]
+	
+		gen merge_key = 1 
+		
+		merge m:1 merge_key using `pop_sum'
+		drop _merge
+		merge m:1 merge_key using `fin_annual'
+		drop _merge 
+		
+	foreach x of varlist *_website *_ricco fincbtxm {
+		gen `x'_annual = `x'/pop
+	}
+	
+	foreach x of varlist *_website *_ricco {
+		gen `x'_share = `x'_annual/fincbtxm_annual
+	}
+	
+	gen decile = 0
+	keep *_annual *_share decile
+
+	
+	tempfile ttl_means
+	save `ttl_means', replace
+	restore
+
+
+	/// Doing this by decile now 
+	preserve
+		collapse (sum) pop_decile, by(decile)
+		
+		tempfile pop_dec_sum 
+		save `pop_dec_sum', replace 
+	restore
+	
+	preserve
+		merge m:1 decile using `pop_dec_sum'
+		gen fincbtxm_wtd = fincbtxm * pop_decile
+
+		collapse (sum) fincbtxm_wtd pop, by(decile)
+
+		gen fincbtxm_annual = fincbtxm_wtd / pop
+		
+		keep *_annual decile
+				
+		tempfile fin_annual_dec
+		save `fin_annual_dec', replace
+	restore 
+	
+	
+		collapse (sum) *_website *_ricco [pw = finlwt21], by(decile)
+		
+		sort decile
+		gen merge_key = _n
+		
+		merge m:1 decile using `pop_dec_sum'
+			drop _merge 
+
+		merge m:1 decile using `fin_annual_dec'
+		drop _merge 
+
+		
+	foreach x of varlist *_website *_ricco {
+		gen `x'_annual = `x'/pop_decile
+	}
+	
+		foreach x of varlist *_website *_ricco {
+		gen `x'_share = `x'_annual/fincbtxm_annual
+	}
+	
+	keep *_annual *_share decile
+	
+	
+	
+	append using `ttl_means'
+	
+		order decile, first    
+		sort decile       
+		
+	xpose, clear varname
+	
+foreach v of varlist v* {
+    local dval = `v'[1]      
+    rename `v' decile`dval'
+}
+
+
+
+drop if _varname == "decile" 
+rename _varname category
+rename decile0 all
+	
+	order category all 		
+	
+	format all decile* %9.2f
+
+	preserve 
+		keep if regexm(category, "website")
+		sort category
+		save "working-data/website-data", replace 
+		
+		export delimited "working-data/web_data", replace
+		
+	restore 
+	
+	preserve 
+		keep if regexm(category, "ricco")
+		sort category
+		save "working-data/ricco-data", replace 
+		
+		export delimited "working-data/ric_data", replace
+
+	restore 
+		
+	
+	
+/* Below are commands the may be used at a later time. for now, using method above
+
+
+	
+	
+		/* Try to look for the totals that are already there
 	egen food_ttl_1 = rowtotal(grocercq fdawaycq) if survey_marker == 1
 	egen food_ttl_5 = rowtotal(grocerpq fdawaypq) if survey_marker == 5
 	egen food_ttl_other = rowtotal(grocercq fdawaycq) if inlist(survey_marker, 2, 3, 4) 
@@ -144,10 +322,8 @@ gen cutpoints = .
 	tablist vehicle_expenses*
 	
 	drop vehicle_expenses_*
-
+*/
 	
-	collapse (mean) grocercq fdawaycq food_ttl [pw=pop]
-list food_ttl
 e
 
 	// Need to take the sums for categories and then divide by the pop number?
@@ -180,3 +356,5 @@ e
 	}
 	e
 	save "working-data/exp-data", replace
+	
+*/
