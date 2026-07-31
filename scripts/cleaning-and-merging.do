@@ -116,17 +116,9 @@ gen cutpoints = .
 		
 	// RICCO METHOD
 		// Try to add cq and pq regardless 
+		local expen_vars grocercq fdawaycq alcbevcq houscq sheltcq owndwecq proptxcq mrpinscq othlodcq utilcq ntlgascq elctrccq allfulcq telephcq watrpscq housopcq domsrvcq othhexcq textilcq furntrcq flrcvrcq majappcq smlappcq misceqcq apparcq transcq cartkncq cartkucq gasmocq mainrpcq vehfincq vrntlocq vehinscq pubtracq healthcq hlthincq medsrvcq predrgcq medsupcq entertcq feeadmcq pettoycq eothentc perscacq readcq educacq tobacccq misc1cq cashcocq perinscq lifinscq totexpcq
 
-	foreach x of varlist grocercq fdawaycq alcbevcq /// 
-	houscq sheltcq owndwecq proptxcq mrpinscq othlodcq utilcq ///
-	ntlgascq elctrccq allfulcq telephcq watrpscq housopcq domsrvcq ///
-	othhexcq textilcq furntrcq flrcvrcq majappcq smlappcq misceqcq ///
-	apparcq transcq cartkncq cartkucq gasmocq ///
-	mainrpcq vehfincq vrntlocq vehinscq pubtracq ///
-	healthcq hlthincq medsrvcq predrgcq medsupcq entertcq feeadmcq ///
-	pettoycq eothentc perscacq readcq educacq tobacccq misc1cq ///
-	cashcocq perinscq lifinscq ///
-	{
+	foreach x of varlist `expen_vars' {
     local pqvar = subinstr("`x'", "cq", "pq", .)
 	
 	gen `x'_website = .
@@ -154,7 +146,7 @@ gen cutpoints = .
 	
 	
 	/// Annual income variable. This variable is already in an annual format. This is just reweighting it relative to the equations online
-	preserve 
+	preserve
 		gen fincbtxm_wtd = fincbtxm * pop
 
 		collapse (sum) fincbtxm_wtd pop
@@ -169,6 +161,7 @@ gen cutpoints = .
 	restore 
 	
 	// There is no real documentation on how to do the shares. Going with general intuition
+
 	preserve
 		collapse (sum) *_website *_ricco [pw = finlwt21]
 	
@@ -179,20 +172,29 @@ gen cutpoints = .
 		merge m:1 merge_key using `fin_annual'
 		drop _merge 
 		
-	foreach x of varlist *_website *_ricco fincbtxm {
-		gen `x'_annual = `x'/pop
-	}
+		foreach x of varlist *_website *_ricco {
+			gen `x'_annual = `x'/pop
+		}
+		
+		foreach x of varlist *_website *_ricco {
+			gen `x'_share_income = `x'_annual/fincbtxm_annual
+		}
 	
-	foreach x of varlist *_website *_ricco {
-		gen `x'_share = `x'_annual/fincbtxm_annual
-	}
-	
-	gen decile = 0
-	keep *_annual *_share decile
+		foreach x of varlist *_website {
+			gen `x'_share_expen_web = `x'_annual/totexpcq_website_annual
+		}
+		
+		foreach x of varlist *_ricco {
+			gen `x'_share_expen_ric = `x'_annual/totexpcq_ricco_annual
+		}
+		
 
-	
-	tempfile ttl_means
-	save `ttl_means', replace
+		gen decile = 0
+		keep *_annual *_share_* decile
+
+		
+		tempfile ttl_means
+		save `ttl_means', replace
 	restore
 
 
@@ -221,9 +223,6 @@ gen cutpoints = .
 	
 		collapse (sum) *_website *_ricco [pw = finlwt21], by(decile)
 		
-		sort decile
-		gen merge_key = _n
-		
 		merge m:1 decile using `pop_dec_sum'
 			drop _merge 
 
@@ -236,10 +235,19 @@ gen cutpoints = .
 	}
 	
 		foreach x of varlist *_website *_ricco {
-		gen `x'_share = `x'_annual/fincbtxm_annual
+			gen `x'_share = `x'_annual/fincbtxm_annual
 	}
 	
-	keep *_annual *_share decile
+		foreach x of varlist *_website {
+			gen `x'_share_expen_web = `x'_annual/totexpcq_website_annual
+	}
+	
+		foreach x of varlist *_ricco {
+			gen `x'_share_expen_ric = `x'_annual/totexpcq_ricco_annual
+		}
+		
+	
+	keep *_annual *_share_* decile
 	
 	
 	
