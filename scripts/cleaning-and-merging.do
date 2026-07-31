@@ -235,7 +235,7 @@ gen cutpoints = .
 	}
 	
 		foreach x of varlist *_website *_ricco {
-			gen `x'_share = `x'_annual/fincbtxm_annual
+			gen `x'_share_inc = `x'_annual/fincbtxm_annual
 	}
 	
 		foreach x of varlist *_website {
@@ -362,7 +362,7 @@ e
 	{
 		gen `x'_annual = `x' * 4
 	}
-	e
+	
 	save "working-data/exp-data", replace
 	
 */
