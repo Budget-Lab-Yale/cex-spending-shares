@@ -133,7 +133,7 @@ gen cutpoints = .
 	
 	// I also have to find the shares
 	
-	// pop already exists on the uncollapsed data from earlier in your script
+	// pop already exists on the uncollapsed data from earlier in script
 	
 		//Doing this both by the totals and by deciles
 	preserve 
