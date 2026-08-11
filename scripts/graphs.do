@@ -80,4 +80,98 @@ twoway (line decile_share_expen year if decile == 1, sort) ///
 
 		
 	restore
+	
+	
+	
+	twoway (line services_ttl year if decile == 1, sort) ///
+       (line services_ttl year if decile == 2, sort) ///
+       (line services_ttl year if decile == 3, sort) ///
+       (line services_ttl year if decile == 4, sort) ///
+       (line services_ttl year if decile == 5, sort) ///
+       (line services_ttl year if decile == 6, sort) ///
+       (line services_ttl year if decile == 7, sort) ///
+       (line services_ttl year if decile == 8, sort) ///
+       (line services_ttl year if decile == 9, sort) ///
+       (line services_ttl year if decile == 10, sort), ///
+	legend(order(1 "Decile 1" 2 "Decile 2" 3 "Decile 3" 4 "Decile 4" ///
+		5 "Decile 5" 6 "Decile 6" 7 "Decile 7" 8 "Decile 8" ///
+		9 "Decile 9" 10 "Decile 10")) title("Total Services Expenditure by Decile")
+			graph export "working-data/graphs/services.png", replace
+	
+	twoway (line consumption_tll year if decile == 1, sort) ///
+       (line consumption_tll year if decile == 2, sort) ///
+       (line consumption_tll year if decile == 3, sort) ///
+       (line consumption_tll year if decile == 4, sort) ///
+       (line consumption_tll year if decile == 5, sort) ///
+       (line consumption_tll year if decile == 6, sort) ///
+       (line consumption_tll year if decile == 7, sort) ///
+       (line consumption_tll year if decile == 8, sort) ///
+       (line consumption_tll year if decile == 9, sort) ///
+       (line consumption_tll year if decile == 10, sort), ///
+	legend(order(1 "Decile 1" 2 "Decile 2" 3 "Decile 3" 4 "Decile 4" ///
+		5 "Decile 5" 6 "Decile 6" 7 "Decile 7" 8 "Decile 8" ///
+		9 "Decile 9" 10 "Decile 10")) title("Total Consumption Expenditure by Decile")
+			graph export "working-data/graphs/consumption.png", replace
+
+
+	twoway (line survival_ttl year if decile == 1, sort) ///
+       (line survival_ttl year if decile == 2, sort) ///
+       (line survival_ttl year if decile == 3, sort) ///
+       (line survival_ttl year if decile == 4, sort) ///
+       (line survival_ttl year if decile == 5, sort) ///
+       (line survival_ttl year if decile == 6, sort) ///
+       (line survival_ttl year if decile == 7, sort) ///
+       (line survival_ttl year if decile == 8, sort) ///
+       (line survival_ttl year if decile == 9, sort) ///
+       (line survival_ttl year if decile == 10, sort), ///
+	legend(order(1 "Decile 1" 2 "Decile 2" 3 "Decile 3" 4 "Decile 4" ///
+		5 "Decile 5" 6 "Decile 6" 7 "Decile 7" 8 "Decile 8" ///
+		9 "Decile 9" 10 "Decile 10")) title("Total Expenditure on 'Survival goods' by Decile")
+			graph export "working-data/graphs/survival.png", replace
 		
+	twoway (line luxury_ttl year if decile == 1, sort) ///
+       (line luxury_ttl year if decile == 2, sort) ///
+       (line luxury_ttl year if decile == 3, sort) ///
+       (line luxury_ttl year if decile == 4, sort) ///
+       (line luxury_ttl year if decile == 5, sort) ///
+       (line luxury_ttl year if decile == 6, sort) ///
+       (line luxury_ttl year if decile == 7, sort) ///
+       (line luxury_ttl year if decile == 8, sort) ///
+       (line luxury_ttl year if decile == 9, sort) ///
+       (line luxury_ttl year if decile == 10, sort), ///
+	legend(order(1 "Decile 1" 2 "Decile 2" 3 "Decile 3" 4 "Decile 4" ///
+		5 "Decile 5" 6 "Decile 6" 7 "Decile 7" 8 "Decile 8" ///
+		9 "Decile 9" 10 "Decile 10")) title("Total Expenditure on 'Luxury goods' by Decile")
+			graph export "working-data/graphs/luxury.png", replace
+		
+	twoway (line durable_ttl year if decile == 1, sort) ///
+       (line durable_ttl year if decile == 2, sort) ///
+       (line durable_ttl year if decile == 3, sort) ///
+       (line durable_ttl year if decile == 4, sort) ///
+       (line durable_ttl year if decile == 5, sort) ///
+       (line durable_ttl year if decile == 6, sort) ///
+       (line durable_ttl year if decile == 7, sort) ///
+       (line durable_ttl year if decile == 8, sort) ///
+       (line durable_ttl year if decile == 9, sort) ///
+       (line durable_ttl year if decile == 10, sort), ///
+	legend(order(1 "Decile 1" 2 "Decile 2" 3 "Decile 3" 4 "Decile 4" ///
+		5 "Decile 5" 6 "Decile 6" 7 "Decile 7" 8 "Decile 8" ///
+		9 "Decile 9" 10 "Decile 10")) title("Total Expenditure on Durable goods by Decile")
+			graph export "working-data/graphs/durable.png", replace
+		
+	twoway (line nondurable_ttl year if decile == 1, sort) ///
+       (line nondurable_ttl year if decile == 2, sort) ///
+       (line nondurable_ttl year if decile == 3, sort) ///
+       (line nondurable_ttl year if decile == 4, sort) ///
+       (line nondurable_ttl year if decile == 5, sort) ///
+       (line nondurable_ttl year if decile == 6, sort) ///
+       (line nondurable_ttl year if decile == 7, sort) ///
+       (line nondurable_ttl year if decile == 8, sort) ///
+       (line nondurable_ttl year if decile == 9, sort) ///
+       (line nondurable_ttl year if decile == 10, sort), ///
+	legend(order(1 "Decile 1" 2 "Decile 2" 3 "Decile 3" 4 "Decile 4" ///
+		5 "Decile 5" 6 "Decile 6" 7 "Decile 7" 8 "Decile 8" ///
+		9 "Decile 9" 10 "Decile 10")) title("Total Expenditure on Nondurable goods by Decile")
+			graph export "working-data/graphs/nondurable.png", replace
+	
+	
