@@ -153,7 +153,8 @@ forvalues yr = 2000/2024 {
 	describe 
 	
 	rename *, lower
-
+	tostring newid, replace 
+	
 	sum fincbtxm, detail
 
 	// Based on the answer to question 41 in the BLS Q&A website for the CEX data. I am assuming that they are taking the income as is, so I will too.
@@ -174,6 +175,41 @@ forvalues yr = 2000/2024 {
 
 		xtile decile = fincbtxm [pw=finlwt21], nq(10)
 		tablist decile fincbtxm
+		
+		
+		// This code merges in what I did in the "fixing stuff" do file. It takes in the negative incomes and inputes what they would be given their expenditures 
+		
+		tempfile `yr'_dta
+		save ``yr'_dta', replace 
+		
+	if `yr' >= 2015 {
+		use "working-data/fixed-stuff/neg_inc_newid", clear 
+		keep if year == "`yr'" 
+		merge 1:m newid fincbtxm totexpcq totexppq using ``yr'_dta'
+		
+		replace decile = dec_pred_log_ttl if !missing(dec_pred_log_ttl) & decile != dec_pred_log_ttl		
+		tablist decile dec_pred_log_ttl
+		drop dec_pred_log_ttl _merge
+	}
+	
+		else {
+			
+			keep if fincbtxm < 0 & mi(newid)
+			tempfile `yr'_neg_inc
+			save ``yr'_neg_inc', replace
+			
+			
+			use "working-data/fixed-stuff/neg_inc_no_newid", clear
+			keep if year == "`yr'"
+			merge 1:1 fincbtxm totexpcq totexppq using ``yr'_neg_inc'
+			
+			append using ``yr'_dta'
+			
+			replace decile = dec_pred_log_ttl if !missing(dec_pred_log_ttl) & decile != dec_pred_log_ttl			
+			tablist decile dec_pred_log_ttl if fincbtxm < 0
+			drop dec_pred_log_ttl _merge
+
+		}
 		
 		// need to take totals across the different quarters
 		
@@ -388,7 +424,7 @@ forvalues yr = 2000/2024 {
 				sort category
 				save "working-data/website-data_`yr'", replace 
 				
-				export delimited "working-data/web_data_`yr'", replace
+				export delimited "working-data/years/web_data_`yr'", replace
 	restore
 
 }
@@ -398,7 +434,38 @@ forvalues i = 2000/2023 {
 	append using `working_`i''
 }
 
+// making the categories for the different types of things that we are interested in 
+* ===== 1. Durable vs Non-Durable =====
+* ===== 1. Durable vs Non-Durable =====
+
+local durable furntrcq_website_annual flrcvrcq_website_annual majappcq_website_annual smlappcq_website_annual misceqcq_website_annual pettoycq_website_annual cartkncq_website_annual cartkucq_website_annual textilcq_website_annual owndwecq_website_annual
+
+local nondurable fdhomecq_website_annual fdawaycq_website_annual alcbevcq_website_annual tobacccq_website_annual apparcq_website_annual gasmocq_website_annual predrgcq_website_annual medsupcq_website_annual perscacq_website_annual readcq_website_annual ntlgascq_website_annual elctrccq_website_annual allfulcq_website_annual
+
+
+* ===== 2. Survival vs Luxury =====
+
+local survival fdhomecq_website_annual owndwecq_website_annual proptxcq_website_annual mrpinscq_website_annual ntlgascq_website_annual elctrccq_website_annual allfulcq_website_annual telephcq_website_annual watrpscq_website_annual apparcq_website_annual gasmocq_website_annual predrgcq_website_annual medsupcq_website_annual healthcq_website_annual hlthincq_website_annual medsrvcq_website_annual cartkncq_website_annual cartkucq_website_annual vehinscq_website_annual vehfincq_website_annual pubtracq_website_annual perinscq_website_annual lifinscq_website_annual perscacq_website_annual textilcq_website_annual
+
+local luxury fdawaycq_website_annual alcbevcq_website_annual tobacccq_website_annual furntrcq_website_annual flrcvrcq_website_annual majappcq_website_annual smlappcq_website_annual misceqcq_website_annual entertcq_website_annual feeadmcq_website_annual eothentc_website_annual pettoycq_website_annual readcq_website_annual domsrvcq_website_annual othlodcq_website_annual vrntlocq_website_annual
+
+
+* ===== 3. Consumption (Goods) vs Service =====
+
+local consumption fdhomecq_website_annual fdawaycq_website_annual alcbevcq_website_annual tobacccq_website_annual furntrcq_website_annual flrcvrcq_website_annual majappcq_website_annual smlappcq_website_annual misceqcq_website_annual pettoycq_website_annual readcq_website_annual apparcq_website_annual gasmocq_website_annual predrgcq_website_annual medsupcq_website_annual perscacq_website_annual ntlgascq_website_annual elctrccq_website_annual allfulcq_website_annual cartkncq_website_annual cartkucq_website_annual textilcq_website_annual watrpscq_website_annual
+
+local service entertcq_website_annual mainrpcq_website_annual vehfincq_website_annual vrntlocq_website_annual vehinscq_website_annual pubtracq_website_annual healthcq_website_annual hlthincq_website_annual medsrvcq_website_annual feeadmcq_website_annual eothentc_website_annual telephcq_website_annual housopcq_website_annual domsrvcq_website_annual perinscq_website_annual lifinscq_website_annual mrpinscq_website_annual othlodcq_website_annual
+
+local neither_tax_transfer proptxcq_website_annual cashcocq_website_annual
+
+
+egen services_ttl = rowtotal(`service')
+egen consumption_tll = rowtotal(`consumption')
+egen luxury_ttl = rowtotal(`luxury')
+egen survival_ttl = rowtotal(`survival')
+egen durable_ttl = rowtotal(`durable')
+egen nondurable_ttl = rowtotal(`nondurable')
 
 
 save "working-data/time-series-expen-data", replace
-	
+export delimited "working-data/time-series-expen-data", replace
