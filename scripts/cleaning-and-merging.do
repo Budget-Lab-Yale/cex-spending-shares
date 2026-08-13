@@ -298,10 +298,12 @@ forvalues yr = 2000/2024 {
 		
 		// There is no real documentation on how to do the shares. Going with general intuition
 
+		
+		
 		preserve
 			collapse (sum) *_website [pw = finlwt21]
 			local total_expen = totexpcq_website[1]
-
+	
 			gen merge_key = 1 
 			
 			merge m:1 merge_key using `pop_sum'
@@ -356,12 +358,50 @@ forvalues yr = 2000/2024 {
 		
 			collapse (sum) *_website [pw = finlwt21], by(decile)
 			
+	
+	local durable furntrcq_website flrcvrcq_website majappcq_website smlappcq_website misceqcq_website pettoycq_website cartkncq_website cartkucq_website textilcq_website owndwecq_website
+	local nondurable fdhomecq_website fdawaycq_website alcbevcq_website tobacccq_website apparcq_website gasmocq_website predrgcq_website medsupcq_website perscacq_website readcq_website ntlgascq_website elctrccq_website allfulcq_website
+
+	* ===== 2. Survival vs Luxury =====
+	local survival fdhomecq_website owndwecq_website proptxcq_website mrpinscq_website ntlgascq_website elctrccq_website allfulcq_website telephcq_website watrpscq_website apparcq_website gasmocq_website predrgcq_website medsupcq_website healthcq_website hlthincq_website medsrvcq_website cartkncq_website cartkucq_website vehinscq_website vehfincq_website pubtracq_website perinscq_website lifinscq_website perscacq_website textilcq_website
+
+	local luxury fdawaycq_website alcbevcq_website tobacccq_website furntrcq_website flrcvrcq_website majappcq_website smlappcq_website misceqcq_website entertcq_website feeadmcq_website eothentc_website pettoycq_website readcq_website domsrvcq_website othlodcq_website vrntlocq_website
+
+	* ===== 3. Consumption (Goods) vs Service =====
+	local consumption fdhomecq_website fdawaycq_website alcbevcq_website tobacccq_website furntrcq_website flrcvrcq_website majappcq_website smlappcq_website misceqcq_website pettoycq_website readcq_website apparcq_website gasmocq_website predrgcq_website medsupcq_website perscacq_website ntlgascq_website elctrccq_website allfulcq_website cartkncq_website cartkucq_website textilcq_website watrpscq_website
+
+	local service entertcq_website mainrpcq_website vehfincq_website vrntlocq_website vehinscq_website pubtracq_website healthcq_website hlthincq_website medsrvcq_website feeadmcq_website eothentc_website telephcq_website housopcq_website domsrvcq_website perinscq_website lifinscq_website mrpinscq_website othlodcq_website
+	
+	
+	
+	preserve 
+	
+		egen services_ttl = rowtotal(`service')
+		egen consumption_ttl = rowtotal(`consumption')
+		egen luxury_ttl = rowtotal(`luxury')
+		egen survival_ttl = rowtotal(`survival')
+		egen durable_ttl = rowtotal(`durable')
+		egen nondurable_ttl = rowtotal(`nondurable')
+
+		foreach x in services consumption luxury survival durable nondurable {
+			gen `x'_share_expen = `x'_ttl/`total_expen'		 
+		}
+
+		gen year = `yr'
+		keep *_share_expen year decile
+		
+		tempfile cat_`yr'
+		save `cat_`yr'', replace
+		
+	restore
+		
+
 			merge m:1 decile using `pop_dec_sum'
 				drop _merge 
 
 			merge m:1 decile using `fin_annual_dec'
 			drop _merge 
-
+			
 			
 			// annual spending for each category
 		foreach x of varlist *_website {
@@ -378,9 +418,39 @@ forvalues yr = 2000/2024 {
 				gen `x'_share_expen = `x'_annual/totexpcq_website_annual
 		}
 		
+		
+		local durable furntrcq_website_annual flrcvrcq_website_annual majappcq_website_annual 	smlappcq_website_annual misceqcq_website_annual pettoycq_website_annual cartkncq_website_annual cartkucq_website_annual textilcq_website_annual owndwecq_website_annual
+
+		local nondurable fdhomecq_website_annual fdawaycq_website_annual alcbevcq_website_annual tobacccq_website_annual apparcq_website_annual gasmocq_website_annual predrgcq_website_annual medsupcq_website_annual perscacq_website_annual readcq_website_annual ntlgascq_website_annual elctrccq_website_annual allfulcq_website_annual
+
+
+* ===== 2. Survival vs Luxury =====
+
+local survival fdhomecq_website_annual owndwecq_website_annual proptxcq_website_annual mrpinscq_website_annual ntlgascq_website_annual elctrccq_website_annual allfulcq_website_annual telephcq_website_annual watrpscq_website_annual apparcq_website_annual gasmocq_website_annual predrgcq_website_annual medsupcq_website_annual healthcq_website_annual hlthincq_website_annual medsrvcq_website_annual cartkncq_website_annual cartkucq_website_annual vehinscq_website_annual vehfincq_website_annual pubtracq_website_annual perinscq_website_annual lifinscq_website_annual perscacq_website_annual textilcq_website_annual
+
+local luxury fdawaycq_website_annual alcbevcq_website_annual tobacccq_website_annual furntrcq_website_annual flrcvrcq_website_annual majappcq_website_annual smlappcq_website_annual misceqcq_website_annual entertcq_website_annual feeadmcq_website_annual eothentc_website_annual pettoycq_website_annual readcq_website_annual domsrvcq_website_annual othlodcq_website_annual vrntlocq_website_annual
+
+
+* ===== 3. Consumption (Goods) vs Service =====
+
+local consumption fdhomecq_website_annual fdawaycq_website_annual alcbevcq_website_annual tobacccq_website_annual furntrcq_website_annual flrcvrcq_website_annual majappcq_website_annual smlappcq_website_annual misceqcq_website_annual pettoycq_website_annual readcq_website_annual apparcq_website_annual gasmocq_website_annual predrgcq_website_annual medsupcq_website_annual perscacq_website_annual ntlgascq_website_annual elctrccq_website_annual allfulcq_website_annual cartkncq_website_annual cartkucq_website_annual textilcq_website_annual watrpscq_website_annual
+
+local service entertcq_website_annual mainrpcq_website_annual vehfincq_website_annual vrntlocq_website_annual vehinscq_website_annual pubtracq_website_annual healthcq_website_annual hlthincq_website_annual medsrvcq_website_annual feeadmcq_website_annual eothentc_website_annual telephcq_website_annual housopcq_website_annual domsrvcq_website_annual perinscq_website_annual lifinscq_website_annual mrpinscq_website_annual othlodcq_website_annual
+
+local neither_tax_transfer proptxcq_website_annual cashcocq_website_annual
+
+
+egen services_ttl = rowtotal(`service')
+egen consumption_tll = rowtotal(`consumption')
+egen luxury_ttl = rowtotal(`luxury')
+egen survival_ttl = rowtotal(`survival')
+egen durable_ttl = rowtotal(`durable')
+egen nondurable_ttl = rowtotal(`nondurable')
+
+
 
 		
-		keep *_annual *_share_* decile totexpcq_*
+		keep *_annual *_share_* decile totexpcq_* *_ttl *_tll
 		
 		
 		
@@ -430,42 +500,19 @@ forvalues yr = 2000/2024 {
 }
 
 
+
 forvalues i = 2000/2023 {
 	append using `working_`i''
+	
 }
-
-// making the categories for the different types of things that we are interested in 
-* ===== 1. Durable vs Non-Durable =====
-* ===== 1. Durable vs Non-Durable =====
-
-local durable furntrcq_website_annual flrcvrcq_website_annual majappcq_website_annual smlappcq_website_annual misceqcq_website_annual pettoycq_website_annual cartkncq_website_annual cartkucq_website_annual textilcq_website_annual owndwecq_website_annual
-
-local nondurable fdhomecq_website_annual fdawaycq_website_annual alcbevcq_website_annual tobacccq_website_annual apparcq_website_annual gasmocq_website_annual predrgcq_website_annual medsupcq_website_annual perscacq_website_annual readcq_website_annual ntlgascq_website_annual elctrccq_website_annual allfulcq_website_annual
-
-
-* ===== 2. Survival vs Luxury =====
-
-local survival fdhomecq_website_annual owndwecq_website_annual proptxcq_website_annual mrpinscq_website_annual ntlgascq_website_annual elctrccq_website_annual allfulcq_website_annual telephcq_website_annual watrpscq_website_annual apparcq_website_annual gasmocq_website_annual predrgcq_website_annual medsupcq_website_annual healthcq_website_annual hlthincq_website_annual medsrvcq_website_annual cartkncq_website_annual cartkucq_website_annual vehinscq_website_annual vehfincq_website_annual pubtracq_website_annual perinscq_website_annual lifinscq_website_annual perscacq_website_annual textilcq_website_annual
-
-local luxury fdawaycq_website_annual alcbevcq_website_annual tobacccq_website_annual furntrcq_website_annual flrcvrcq_website_annual majappcq_website_annual smlappcq_website_annual misceqcq_website_annual entertcq_website_annual feeadmcq_website_annual eothentc_website_annual pettoycq_website_annual readcq_website_annual domsrvcq_website_annual othlodcq_website_annual vrntlocq_website_annual
-
-
-* ===== 3. Consumption (Goods) vs Service =====
-
-local consumption fdhomecq_website_annual fdawaycq_website_annual alcbevcq_website_annual tobacccq_website_annual furntrcq_website_annual flrcvrcq_website_annual majappcq_website_annual smlappcq_website_annual misceqcq_website_annual pettoycq_website_annual readcq_website_annual apparcq_website_annual gasmocq_website_annual predrgcq_website_annual medsupcq_website_annual perscacq_website_annual ntlgascq_website_annual elctrccq_website_annual allfulcq_website_annual cartkncq_website_annual cartkucq_website_annual textilcq_website_annual watrpscq_website_annual
-
-local service entertcq_website_annual mainrpcq_website_annual vehfincq_website_annual vrntlocq_website_annual vehinscq_website_annual pubtracq_website_annual healthcq_website_annual hlthincq_website_annual medsrvcq_website_annual feeadmcq_website_annual eothentc_website_annual telephcq_website_annual housopcq_website_annual domsrvcq_website_annual perinscq_website_annual lifinscq_website_annual mrpinscq_website_annual othlodcq_website_annual
-
-local neither_tax_transfer proptxcq_website_annual cashcocq_website_annual
-
-
-egen services_ttl = rowtotal(`service')
-egen consumption_tll = rowtotal(`consumption')
-egen luxury_ttl = rowtotal(`luxury')
-egen survival_ttl = rowtotal(`survival')
-egen durable_ttl = rowtotal(`durable')
-egen nondurable_ttl = rowtotal(`nondurable')
-
-
 save "working-data/time-series-expen-data", replace
 export delimited "working-data/time-series-expen-data", replace
+
+clear 
+
+use `cat_2024'
+forvalues i = 2000/2023 {
+	append using `cat_`i''
+	
+}
+save "working-data/share-by-spending-cat", replace
