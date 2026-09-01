@@ -1,0 +1,413 @@
+clear all
+set more off
+
+cd "C:\Users\mh2892\Documents\CEX"
+
+*=========================================================================
+* PART A: Load and stack SCF waves, deflate to real dollars
+*=========================================================================
+
+foreach x in 2022 2019 2016 2013 2010 2007 2004 2001 1998 {
+
+	use "raw-data/rscfp`x'", clear
+	do "Syntax/scf_value_labels.do"
+
+	* Y1    = case ID x implicate number (unique per record)
+	* YY1   = household case ID (same across the 5 implicates)
+	* wgt   = SCF sampling weight
+	* KGINC = realized capital gain/loss income for the year
+
+	gen year = `x' - 1
+
+	tempfile scf_`x'
+	save `scf_`x'', replace
+
+}
+
+foreach x in 2022 2019 2016 2013 2010 2007 2004 2001 {
+
+	append using `scf_`x''
+
+}
+
+sum income [aweight = wgt] if year == 2021
+	/// avg 141389.9
+
+sum income [aweight = wgt] if year == 2018
+	/// avg 123171
+
+sum income [aweight = wgt] if year == 2015
+	/// avg 126149.9
+
+sum income [aweight = wgt] if year == 2012
+	/// avg 110288.3
+
+sum income [aweight = wgt] if year == 2009
+	/// avg 106954.1
+
+sum income [aweight = wgt] if year == 2006
+	/// avg 120423.1
+
+sum income [aweight = wgt] if year == 2003
+	/// avg 111000.7
+
+sum income [aweight = wgt] if year == 2000
+	/// avg 115781.8
+
+sum income [aweight = wgt] if year == 1997
+	/// avg 96718.54
+
+
+* Build the deflator (reciprocal of the SAS CPIADJ factor), keyed by survey year
+gen double cpi_deflator = .
+replace cpi_deflator = 2400/4376 if year == 1997
+replace cpi_deflator = 2614/4376 if year == 2000
+replace cpi_deflator = 2785/4376 if year == 2003
+replace cpi_deflator = 3058/4376 if year == 2006
+replace cpi_deflator = 3204/4376 if year == 2009
+replace cpi_deflator = 3438/4376 if year == 2012
+replace cpi_deflator = 3548/4376 if year == 2015
+replace cpi_deflator = 3775/4376 if year == 2018
+replace cpi_deflator = 4376/4376 if year == 2021
+
+* Apply to every dollar variable in the SAS ARRAY VALUE{*} list
+* (asset, debt, net worth, income, and payment variables)
+foreach v of varlist income networth asset debt fin liq cds nmmf stocks ///
+	bond retqliq savbnd cashli othma othfin nfin vehic houses oresre ///
+	nnresre bus othnfin mrthel resdbt othloc ccbal bnpl install odebt ///
+	kgtotal kghouse kgore kgbus kgstmf tpay mortpay conspay revpay ///
+	equity deq vlease reteq norminc checking saving mma call homeeq ///
+	irakh veh_inst edn_inst oth_inst heloc nh_mort wageinc ///
+	bussefarminc intdivinc kginc ssretinc transfothinc {
+	replace `v' = `v' * cpi_deflator
+}
+
+gen inc_no_kg = income - kginc
+
+*=========================================================================
+* PART A2: SCF income (excl. capital gains) vs. CEX income before taxes
+*=========================================================================
+
+preserve
+	collapse (mean) inc_no_kg [aweight = wgt], by(year)
+
+	merge 1:m year using "working-data/time-series-expen-data"
+
+	keep if _merge == 3 & decile == 0
+	gen ratio = inc_no_kg/fincbtxm_annual
+	keep year inc_no_kg fincbtxm_annual ratio
+
+	*----------------------------------------------------------*
+	* Export inc_no_kg / fincbtxm_annual / ratio table to LaTeX
+	*----------------------------------------------------------*
+
+	sort year
+
+	file open comptable using "working-data/income_comparison_table.tex", write replace
+
+	file write comptable "\begin{table}[htbp]" _n
+	file write comptable "\centering" _n
+	file write comptable "\caption{SCF Income (Net of Capital Gains) vs. CEX Income Before Taxes}" _n
+	file write comptable "\label{tab:income_comparison}" _n
+	file write comptable "\begin{tabular}{lrrr}" _n
+	file write comptable "\toprule" _n
+	file write comptable "Year & Income excl.\ Cap.\ Gains & CEX Income Before Taxes & Ratio \\\\" _n
+	file write comptable "\midrule" _n
+
+	local N = _N
+	forvalues i = 1/`N' {
+		local yr  = year[`i']
+		local inc : display %12.2fc inc_no_kg[`i']
+		local fin : display %12.2fc fincbtxm_annual[`i']
+		local rat : display %9.3f ratio[`i']
+
+		file write comptable "`yr' & `inc' & `fin' & `rat' \\\\" _n
+	}
+
+	file write comptable "\bottomrule" _n
+	file write comptable "\end{tabular}" _n
+	file write comptable "\end{table}" _n
+
+	file close comptable
+restore
+
+*=========================================================================
+* PART B: SCF -> CEX capital gains imputation: full pipeline
+*
+* Step 1: Estimate regression in SCF
+* Step 2: Save SCF benchmark totals (actual kginc, by year)
+* Step 3: Apply the regression to CEX to generate kginc_hat
+* Step 4: Compute CEX imputed totals, by year
+* Step 5: Compute scaling factor (SCF benchmark / CEX imputed) per year
+* Step 6: Apply scaling factor, save final adjusted CEX file
+*=========================================================================
+
+eststo clear
+
+eststo scf_model: regress kginc ///
+	c.age##c.age ///
+	i.married ///
+	kids ///
+	i.edcl ///
+	i.racecl4 ///
+	i.housecl ///
+	c.inc_no_kg ///
+	year ///
+	[aweight=wgt], vce(cluster yy1)
+
+esttab scf_model using "working-data/scf_kginc_regression.tex", replace ///
+	booktabs ///
+	label ///
+	b(%9.3f) se(%9.3f) ///
+	star(* 0.10 ** 0.05 *** 0.01) ///
+	title("SCF Regression: Predicting Capital Gains Income") ///
+	mtitles("KGINC") ///
+	stats(N r2_a, labels("Observations" "Adj. R-squared") fmt(%9.0fc %9.3f)) ///
+	nonotes addnotes("Standard errors clustered by household (YY1). * p<0.10, ** p<0.05, *** p<0.01.")
+estimates store scf_model
+
+*---  Compute SCF's own actual (not predicted) kginc total, by year ----
+preserve
+	collapse (sum) kginc_actual_total = kginc [aweight=wgt], by(year)
+	* "sum" with aweight gives population-weighted total for each year
+	tempfile scf_kginc_benchmark
+	save `scf_kginc_benchmark', replace
+	list
+restore
+
+preserve
+	collapse (sum) inc_benchmark = inc_no_kg [aweight=wgt], by(year)
+	tempfile scf_inc_bm
+	save `scf_inc_bm'
+restore
+
+*=========================================================================
+* PART C: CEX -- apply the SCF regression, generate kginc_hat
+*=========================================================================
+
+use "raw-data/cex-all-years.dta", clear
+* must contain: age, married, kids, edcl, racecl4, housecl, wageinc, year,
+* and your CEX population weight (assumed "wgt" below -- change if
+* your variable name differs), all coded/constructed to match SCF's
+* definitions as closely as possible.
+
+estimates restore scf_model
+predict kginc_hat, xb
+
+*--- Compute CEX's imputed kginc total, by year -------------------------
+preserve
+	collapse (sum) kginc_hat_total = kginc_hat [aweight=wgt], by(year)
+	tempfile cex_kginc_hat_totals
+	save `cex_kginc_hat_totals', replace
+restore
+
+preserve
+	collapse (sum) inc_ttl = inc_no_kg [aweight=wgt], by(year)
+	tempfile cex_inc_hat_ttls
+	save `cex_inc_hat_ttls', replace
+restore
+
+*=========================================================================
+* Build scaling factors and apply them
+*=========================================================================
+
+*--- Merge SCF benchmark totals onto CEX imputed kginc totals -----------
+preserve
+	use `cex_kginc_hat_totals', clear
+	merge 1:1 year using `scf_kginc_benchmark'
+
+	* SCF is only fielded every 3 years, so most CEX years won't have an
+	* exact match. Interpolate the benchmark across CEX years using the
+	* SCF wave points you do have.
+	tsset year
+	ipolate kginc_actual_total year, gen(kginc_benchmark_interp) epolate
+
+	*--- Compute the scaling factor, by year -----------------------------
+	gen scale_factor_kg = kginc_benchmark_interp / kginc_hat_total
+
+	keep year scale_factor_kg
+	tempfile kginc_scale_factors
+	save `kginc_scale_factors', replace
+restore
+
+*--- Merge SCF benchmark totals onto CEX income totals -------------------
+preserve
+	use `cex_inc_hat_ttls', clear
+	merge 1:1 year using `scf_inc_bm'
+
+	tsset year
+	ipolate inc_benchmark year, gen(inc_benchmark_interp) epolate
+
+	gen scale_factor_inc = inc_benchmark_interp / inc_ttl
+
+	keep year scale_factor_inc
+	tempfile inc_scale_factors
+	save `inc_scale_factors', replace
+restore
+
+*=========================================================================
+* PART D: Apply the scaling factors to household-level CEX predictions
+*=========================================================================
+
+use "raw-data/cex-all-years.dta", clear
+estimates restore scf_model
+predict kginc_hat, xb
+
+merge m:1 year using `kginc_scale_factors'
+drop if _merge==2
+drop _merge
+
+merge m:1 year using `inc_scale_factors'
+drop if _merge==2
+drop _merge
+
+gen kginc_hat_adj_kg  = kginc_hat * scale_factor_kg
+gen kginc_hat_adj_inc = kginc_hat * scale_factor_inc
+
+*--- Sanity check: confirm the kg total tracks the SCF benchmark sign ---
+preserve
+	collapse (sum) kginc_hat_total = kginc_hat [aweight=wgt], by(year)
+	list
+restore
+
+drop if year == 2000
+
+*=========================================================================
+* PART E: Table -- mean kginc_hat and kginc_hat_adj by year x decile,
+* with a "Total" row per year
+*=========================================================================
+
+* income deciles WITHIN each year (so "decile 10" means top 10% for
+* that specific year, not pooled across the whole panel)
+
+tempfile base
+save `base', replace   // your original, full dataset
+
+clear
+forvalues i = 2001/2023 {
+	use `base', clear
+	keep if year == `i'
+	xtile decile = inc_no_kg [pweight=wgt], nq(10)
+	tempfile yr_`i'
+	save `yr_`i'', replace
+}
+
+clear
+forvalues i = 2001/2023 {
+	append using `yr_`i''
+}
+
+gen new_inc = inc_no_kg + kginc_hat
+
+tempfile base
+save `base', replace   // your original, full dataset
+
+clear
+forvalues i = 2001/2023 {
+	use `base', clear
+	keep if year == `i'
+	xtile new_decile = new_inc [pweight=wgt], nq(10)
+	tempfile yr_`i'
+	save `yr_`i'', replace
+}
+
+clear
+forvalues i = 2001/2023 {
+	append using `yr_`i''
+}
+
+gen new_dec_marker = 1 if decile != new_decile
+	replace new_dec_marker = 0 if mi(new_dec_marker)
+
+*--- by-decile means, population-weighted ---*
+preserve
+	collapse (mean) mean_kginc_hat=kginc_hat ///
+					mean_kginc_hat_adj=kginc_hat_adj_kg ///
+					mean_inc_hat_adj = kginc_hat_adj_inc [aweight=wgt], ///
+					by(year decile)
+	tempfile bydecile
+	save `bydecile'
+restore
+
+*--- year-level totals (all deciles pooled) ---*
+preserve
+	collapse (mean) mean_kginc_hat=kginc_hat ///
+					mean_kginc_hat_adj=kginc_hat_adj_kg ///
+					mean_inc_hat_adj=kginc_hat_adj_inc [aweight=wgt], ///
+					by(year)
+	gen decile = 0
+	tempfile totals
+	save `totals'
+restore
+
+*--- combine and label ---*
+use `bydecile', clear
+append using `totals'
+
+label define decile_lbl 0 "Total" 1 "1 (lowest)" 2 "2" 3 "3" 4 "4" ///
+	5 "5" 6 "6" 7 "7" 8 "8" 9 "9" 10 "10 (highest)", replace
+label values decile decile_lbl
+label variable mean_kginc_hat "Mean predicted kginc (unadjusted)"
+label variable mean_kginc_hat_adj "Mean predicted kginc (scaled to SCF kg benchmark)"
+label variable mean_inc_hat_adj "Mean predicted kginc (scaled to SCF income benchmark)"
+
+sort year decile
+order year decile mean_kginc_hat mean_kginc_hat_adj mean_inc_hat_adj
+
+list, sepby(year) clean
+
+*----------------------------------------------------------*
+* Export kginc_hat / kginc_hat_adj / inc_hat_adj by year x decile table to LaTeX
+*----------------------------------------------------------*
+
+* assumes the combined dataset from the previous step is in memory:
+* year decile mean_kginc_hat mean_kginc_hat_adj mean_inc_hat_adj
+
+sort year decile
+
+file open kgtable using "working-data/kginc_by_year_decile.tex", write replace
+
+file write kgtable "\begin{longtable}{llrrr}" _n
+file write kgtable "\caption{Mean Predicted Capital Gains Income by Year and Decile} \label{tab:kginc_by_year_decile} \\" _n
+file write kgtable "\toprule" _n
+file write kgtable "Year & Decile & Mean \$\hat{kginc}\$ (unadj.) & Mean \$\hat{kginc}\$ (kg-adj.) & Mean \$\hat{kginc}\$ (inc-adj.) \\" _n
+file write kgtable "\midrule" _n
+file write kgtable "\endfirsthead" _n
+file write kgtable "\multicolumn{5}{c}{\tablename\ \thetable{} -- continued} \\" _n
+file write kgtable "\toprule" _n
+file write kgtable "Year & Decile & Mean \$\hat{kginc}\$ (unadj.) & Mean \$\hat{kginc}\$ (kg-adj.) & Mean \$\hat{kginc}\$ (inc-adj.) \\" _n
+file write kgtable "\midrule" _n
+file write kgtable "\endhead" _n
+file write kgtable "\midrule \multicolumn{5}{r}{\textit{Continued on next page}} \\" _n
+file write kgtable "\endfoot" _n
+file write kgtable "\bottomrule" _n
+file write kgtable "\endlastfoot" _n
+
+local prioryear = .
+local N = _N
+forvalues i = 1/`N' {
+	local yr = year[`i']
+	local dec = decile[`i']
+	local mh : display %9.2fc mean_kginc_hat[`i']
+	local ma : display %9.2fc mean_kginc_hat_adj[`i']
+	local mi : display %9.2fc mean_inc_hat_adj[`i']
+	local declbl : label (decile) `dec'
+
+	if `yr' != `prioryear' & `prioryear' != . {
+		file write kgtable "\midrule" _n
+	}
+
+	if "`declbl'" == "Total" {
+		file write kgtable "`yr' & \textbf{Total} & \textbf{`mh'} & \textbf{`ma'} & \textbf{`mi'} \\" _n
+	}
+	else {
+		file write kgtable " & `declbl' & `mh' & `ma' & `mi'  \\" _n
+	}
+
+	local prioryear = `yr'
+}
+
+file write kgtable "\bottomrule" _n
+file write kgtable "\end{longtable}" _n
+
+file close kgtable
