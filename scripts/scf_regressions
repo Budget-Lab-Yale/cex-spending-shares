@@ -83,13 +83,18 @@ foreach v of varlist income networth asset debt fin liq cds nmmf stocks ///
 }
 
 gen inc_no_kg = income - kginc
+xtile decile = inc_no_kg [pw=wgt], nq(10)
+tabstat inc_no_kg, by(decile) stat(min max)
+
+gen has_kg = 1 if kginc > 0 
+	replace has_kg = 0 if mi(has_kg)
 
 *=========================================================================
 * PART A2: SCF income (excl. capital gains) vs. CEX income before taxes
 *=========================================================================
 
 preserve
-	collapse (mean) inc_no_kg [aweight = wgt], by(year)
+	collapse (mean) inc_no_kg [pweight = wgt], by(year)
 
 	merge 1:m year using "working-data/time-series-expen-data"
 
@@ -145,17 +150,31 @@ restore
 eststo clear
 
 eststo scf_model: regress kginc ///
+	c.age c.age##c.age ///
+	i.married ///
+	kids ///
+	i.edcl ///
+	i.racecl4 ///
+	i.housecl ///
+	i.decile ///
+	year ///
+	[aweight=wgt] if has_kg == 1, vce(cluster yy1)
+	estimates store scf_model
+
+
+eststo prob_kg:	logit has_kg ///
 	c.age##c.age ///
 	i.married ///
 	kids ///
 	i.edcl ///
 	i.racecl4 ///
 	i.housecl ///
-	c.inc_no_kg ///
+	i.decile ///
 	year ///
-	[aweight=wgt], vce(cluster yy1)
+	, vce(cluster yy1)
+	estimates store prob_kg
 
-esttab scf_model using "working-data/scf_kginc_regression.tex", replace ///
+esttab scf_model prob_kg using "working-data/scf_kginc_regression.tex", replace ///
 	booktabs ///
 	label ///
 	b(%9.3f) se(%9.3f) ///
@@ -164,19 +183,36 @@ esttab scf_model using "working-data/scf_kginc_regression.tex", replace ///
 	mtitles("KGINC") ///
 	stats(N r2_a, labels("Observations" "Adj. R-squared") fmt(%9.0fc %9.3f)) ///
 	nonotes addnotes("Standard errors clustered by household (YY1). * p<0.10, ** p<0.05, *** p<0.01.")
-estimates store scf_model
 
+
+
+// see min and max for each decile to check for weird cutoffs 
+// conditional distribution, given shared x variables, what do we know about the conditional distribution of the y variable of interest 
+// what is the prob you have? If you do, how much? 
+// regress only on the subset of those who DO have capital gains 
+// Among the people who do have gains, what is the mean given characters
+// create 2 records of every obs, make one yes and one no, sample mean = original record sample mean * prob of yes from logit 
+
+// weight = 1000 with some characteristics, based on logit, suppose 40% chance of kg, take record, split into 2, one is yes (give them a sample weight of 1000 * .4) and one is no (sample weight * 1-.4) 
+// Reasoning: why does this adjustment improves? We know kg are unevenly distributed across and within income groups. Once included in CEX, does it change consumption share metrics over time? If you don't split it up into 0 and non-zero income ranks, then it is smearing where people are moving. Provides a better picture 
+
+// Given machine-ary, should try to see the diff between 2-stage linear logit thing and ML random forest  (divides the buckets for each x variable and combinations of those x variables that divides the data up in a way that predicts your Y variable)
+	// Rather than turning a cont variable into buckets, figures out where to place the cutoff that maximizes the predictive value to get your y variable 
+	// Decision trees to map to capital gains and randomly samples from one of those values 
+	// Maybe use as a robustness test 
+
+	
+	
 *---  Compute SCF's own actual (not predicted) kginc total, by year ----
 preserve
-	collapse (sum) kginc_actual_total = kginc [aweight=wgt], by(year)
-	* "sum" with aweight gives population-weighted total for each year
+	collapse (mean) kginc_actual_total = kginc [pweight=wgt], by(year)
 	tempfile scf_kginc_benchmark
 	save `scf_kginc_benchmark', replace
 	list
 restore
 
 preserve
-	collapse (sum) inc_benchmark = inc_no_kg [aweight=wgt], by(year)
+	collapse (mean) inc_benchmark = inc_no_kg [pweight=wgt], by(year)
 	tempfile scf_inc_bm
 	save `scf_inc_bm'
 restore
@@ -191,18 +227,37 @@ use "raw-data/cex-all-years.dta", clear
 * your variable name differs), all coded/constructed to match SCF's
 * definitions as closely as possible.
 
+estimates restore prob_kg 
+predict p_kg, pr
+
+duplicates report 
+duplicates drop
+// there are 12174 pairs of complete dups, making the exec decision to drop. will want to look into why they are complete dups?
+
+expand 2
+bysort year newid: gen marker = _n 
+tab marker,m  
+// only ones and twos, good 
+
+gen kg_wgt = wgt * p_kg        if marker == 1
+replace kg_wgt = wgt * (1-p_kg) if marker == 2
+
 estimates restore scf_model
-predict kginc_hat, xb
+predict kginc_hat_xb, xb
+
+gen kginc_hat = kginc_hat_xb if marker == 1
+replace kginc_hat = 0 if marker == 2
+
 
 *--- Compute CEX's imputed kginc total, by year -------------------------
 preserve
-	collapse (sum) kginc_hat_total = kginc_hat [aweight=wgt], by(year)
+	collapse (mean) kginc_hat_total = kginc_hat [pweight=kg_wgt], by(year)
 	tempfile cex_kginc_hat_totals
 	save `cex_kginc_hat_totals', replace
 restore
 
 preserve
-	collapse (sum) inc_ttl = inc_no_kg [aweight=wgt], by(year)
+	collapse (mean) inc_ttl = inc_no_kg [pweight=kg_wgt], by(year)
 	tempfile cex_inc_hat_ttls
 	save `cex_inc_hat_ttls', replace
 restore
@@ -245,6 +300,7 @@ preserve
 	save `inc_scale_factors', replace
 restore
 
+
 *=========================================================================
 * PART D: Apply the scaling factors to household-level CEX predictions
 *=========================================================================
@@ -264,13 +320,16 @@ drop _merge
 gen kginc_hat_adj_kg  = kginc_hat * scale_factor_kg
 gen kginc_hat_adj_inc = kginc_hat * scale_factor_inc
 
-*--- Sanity check: confirm the kg total tracks the SCF benchmark sign ---
-preserve
-	collapse (sum) kginc_hat_total = kginc_hat [aweight=wgt], by(year)
-	list
-restore
+
+gen inc_kg_adj = kginc_hat_adj_kg + inc_no_kg
+gen inc_inc_adj = kginc_hat_adj_inc + inc_no_kg
+
 
 drop if year == 2000
+
+save "working-data/kg_inc", replace
+
+
 
 *=========================================================================
 * PART E: Table -- mean kginc_hat and kginc_hat_adj by year x decile,
@@ -280,50 +339,12 @@ drop if year == 2000
 * income deciles WITHIN each year (so "decile 10" means top 10% for
 * that specific year, not pooled across the whole panel)
 
-tempfile base
-save `base', replace   // your original, full dataset
-
-clear
-forvalues i = 2001/2023 {
-	use `base', clear
-	keep if year == `i'
-	xtile decile = inc_no_kg [pweight=wgt], nq(10)
-	tempfile yr_`i'
-	save `yr_`i'', replace
-}
-
-clear
-forvalues i = 2001/2023 {
-	append using `yr_`i''
-}
-
-gen new_inc = inc_no_kg + kginc_hat
-
-tempfile base
-save `base', replace   // your original, full dataset
-
-clear
-forvalues i = 2001/2023 {
-	use `base', clear
-	keep if year == `i'
-	xtile new_decile = new_inc [pweight=wgt], nq(10)
-	tempfile yr_`i'
-	save `yr_`i'', replace
-}
-
-clear
-forvalues i = 2001/2023 {
-	append using `yr_`i''
-}
-
-gen new_dec_marker = 1 if decile != new_decile
-	replace new_dec_marker = 0 if mi(new_dec_marker)
 
 *--- by-decile means, population-weighted ---*
 preserve
 	collapse (mean) mean_kginc_hat=kginc_hat ///
 					mean_kginc_hat_adj=kginc_hat_adj_kg ///
-					mean_inc_hat_adj = kginc_hat_adj_inc [aweight=wgt], ///
+					mean_inc_hat_adj = kginc_hat_adj_inc [pweight=wgt], ///
 					by(year decile)
 	tempfile bydecile
 	save `bydecile'
@@ -333,7 +354,7 @@ restore
 preserve
 	collapse (mean) mean_kginc_hat=kginc_hat ///
 					mean_kginc_hat_adj=kginc_hat_adj_kg ///
-					mean_inc_hat_adj=kginc_hat_adj_inc [aweight=wgt], ///
+					mean_inc_hat_adj=kginc_hat_adj_inc [pweight=wgt], ///
 					by(year)
 	gen decile = 0
 	tempfile totals
