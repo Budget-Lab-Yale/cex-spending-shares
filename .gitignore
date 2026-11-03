@@ -4,3 +4,10 @@ CEX/working-data/
 CEX/archive/working-data/
 ~$*
 ~WRL*.tmp
+
+# Large data files (over GitHub's 100 MB limit)
+archive/working-data/clean_scf.dta
+archive/working-data/kg_inc.dta
+raw-data/cex-all-years-full.dta
+raw-data/cex-all-years.dta
+working-data/clean_scf.dta
