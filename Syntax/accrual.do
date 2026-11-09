@@ -235,19 +235,19 @@ foreach cat in ttl corp_equi re debt_sec portfolio {
                      cond("`cat'"=="debt_sec","bond", ///
                      cond("`cat'"=="portfolio","portfolio_stock_t","fin"))))
 
-    estpost tabstat income inc_accrued_`cat' accrued_income_`cat' stock_tm1_`cat' `statvar' networth age occat1 self_emp_mark if type_`cat' == "enter" [aw=wgt], ///
+    estpost tabstat inc_no_kg inc_accrued_`cat' accrued_income_`cat' stock_tm1_`cat' `statvar' networth age occat1 self_emp_mark if type_`cat' == "enter" [aw=wgt], ///
         statistics(mean p50 count) columns(statistics)
     matrix hh = e(count) / 5   // each household appears once per implicate (5)
     estadd matrix count = hh, replace
     est store A
 
-    estpost tabstat income inc_accrued_`cat' accrued_income_`cat' stock_tm1_`cat' `statvar' networth age occat1 self_emp_mark if type_`cat' == "exit" [aw=wgt], ///
+    estpost tabstat inc_no_kg inc_accrued_`cat' accrued_income_`cat' stock_tm1_`cat' `statvar' networth age occat1 self_emp_mark if type_`cat' == "exit" [aw=wgt], ///
         statistics(mean p50 count) columns(statistics)
     matrix hh = e(count) / 5   // each household appears once per implicate (5)
     estadd matrix count = hh, replace
     est store B
 
-    estpost tabstat income inc_accrued_`cat' accrued_income_`cat' stock_tm1_`cat' `statvar' networth age occat1 self_emp_mark if type_`cat' == "overlap" [aw=wgt], ///
+    estpost tabstat inc_no_kg inc_accrued_`cat' accrued_income_`cat' stock_tm1_`cat' `statvar' networth age occat1 self_emp_mark if type_`cat' == "overlap" [aw=wgt], ///
         statistics(mean p50 count) columns(statistics)
     matrix hh = e(count) / 5   // each household appears once per implicate (5)
     estadd matrix count = hh, replace
@@ -317,4 +317,46 @@ preserve
 
     save "working-data/accrued-diff-entrant-exiter", replace
     export delimited "working-data/accrued-diff-entrant-exiter", replace
+restore
+
+
+/// ===================================================================
+/// STEP 9: Spending gap between portfolio entrants and exiters, using
+/// totspendnh (total spending excluding housing). totspendnh exists only
+/// in the 2025 SCF (income year 2024), so this is one number:
+///   delta           = (mean spending of entrants - mean spending of exiters)
+///                     / mean spending of all households in the analysis sample
+///   dollar_val      = delta * mean spending of all households (2024 dollars)
+///   dollar_val_2025 = dollar_val * CPI_2025 / CPI_2024 (CPI-U annual averages)
+/// Means pool the 5 implicates with [aw=wgt]. Output:
+/// working-data/spending-delta.xlsx, sheet "accrued_portfolio". new_method.do
+/// writes the realized-gains version to the same file, sheet "realized".
+/// ===================================================================
+
+preserve
+    sum totspendnh [aw=wgt] if year == 2024
+        local spend_all = r(mean)
+    sum totspendnh [aw=wgt] if year == 2024 & type_portfolio == "enter"
+        local spend_enter = r(mean)
+    sum totspendnh [aw=wgt] if year == 2024 & type_portfolio == "exit"
+        local spend_exit = r(mean)
+
+    // CPI-U, all items, U.S. city average, not seasonally adjusted, annual average
+    import delimited "raw-data\CPIAUCNS.csv", clear
+        gen year = real(substr(observation_date, 1, 4))
+        collapse (mean) cpiaucns, by(year)
+        foreach yr in 2024 2025 {
+            summarize cpiaucns if year == `yr', meanonly
+            local cpi_`yr' = r(mean)
+        }
+
+    clear
+    set obs 1
+    gen year = 2024
+    gen delta = (`spend_enter' - `spend_exit') / `spend_all'
+    gen dollar_val = delta * `spend_all'
+    gen dollar_val_2025 = dollar_val * (`cpi_2025' / `cpi_2024')
+
+    list, clean
+    export excel "working-data/spending-delta", sheet("accrued_portfolio", replace) firstrow(variables)
 restore

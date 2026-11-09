@@ -179,9 +179,16 @@ foreach yr in 2025 2022 2019 2016 2013 2010 2007 2004 2001 {
 
 sum income if decile_kg == 10 & year == 2003 [aw = wgt], detail
 sum inc_no_kg if decile_no_kg == 10 & year == 2003 [aw = wgt], detail
-e
 
 save "working-data/clean_scf", replace
+
+// 2025 survey only (income year 2024), the only year with totspendnh; used
+// by the spending-gap section at the end of this file
+preserve
+	keep if year == 2024
+	tempfile scf_2025_clean
+	save `scf_2025_clean', replace
+restore
 
 // Summary tables by group (top income decile, all years pooled)
 
@@ -240,6 +247,49 @@ use entrant_exiter_results, clear
 list, clean
 
 	export excel "working-data/sigmas-kg", replace
+
+
+
+/// ===================================================================
+/// Spending gap between realized-gains entrants and exiters, using
+/// totspendnh (total spending excluding housing). totspendnh exists only
+/// in the 2025 SCF (income year 2024), so this is one number:
+///   delta           = (mean spending of entrants - mean spending of exiters)
+///                     / mean spending of all households in the analysis sample
+///   dollar_val      = delta * mean spending of all households (2024 dollars)
+///   dollar_val_2025 = dollar_val * CPI_2025 / CPI_2024 (CPI-U annual averages)
+/// Means pool the 5 implicates with [aw=wgt]. Output:
+/// working-data/spending-delta.xlsx, sheet "realized". accrual.do writes the
+/// accrued (portfolio) version to the same file, sheet "accrued_portfolio".
+/// ===================================================================
+
+use `scf_2025_clean', clear
+
+sum totspendnh [aw=wgt]
+	local spend_all = r(mean)
+sum totspendnh [aw=wgt] if type == "enter"
+	local spend_enter = r(mean)
+sum totspendnh [aw=wgt] if type == "exit"
+	local spend_exit = r(mean)
+
+// CPI-U, all items, U.S. city average, not seasonally adjusted, annual average
+import delimited "raw-data\CPIAUCNS.csv", clear
+	gen year = real(substr(observation_date, 1, 4))
+	collapse (mean) cpiaucns, by(year)
+	foreach yr in 2024 2025 {
+		summarize cpiaucns if year == `yr', meanonly
+		local cpi_`yr' = r(mean)
+	}
+
+clear
+set obs 1
+gen year = 2024
+gen delta = (`spend_enter' - `spend_exit') / `spend_all'
+gen dollar_val = delta * `spend_all'
+gen dollar_val_2025 = dollar_val * (`cpi_2025' / `cpi_2024')
+
+list, clean
+export excel "working-data/spending-delta", sheet("realized", replace) firstrow(variables)
 
 
 

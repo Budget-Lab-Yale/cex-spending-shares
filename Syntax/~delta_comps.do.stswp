@@ -130,6 +130,7 @@ sum inc_no_kg if decile_inc == 10 & year == 2003 [aw = wgt], detail
 
 	// Income decile 10 vs. decile 1
 	
+**# Bookmark #1
 		preserve
 			collapse (sum) pop, by(year decile_inc)
 			rename pop pop_decile_ttl
