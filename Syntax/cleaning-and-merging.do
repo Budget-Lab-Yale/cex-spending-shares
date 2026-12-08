@@ -11,7 +11,6 @@ the time-series graphs.
 clear all 
 set more off 
 
-cd "C:\Users\mh2892\Documents\CEX"
 
 // Each calendar year needs five FMLI files: that year's Q1 ("1x") file, its
 // Q2-Q4 files, and the next year's Q1 file, since every interview asks about
