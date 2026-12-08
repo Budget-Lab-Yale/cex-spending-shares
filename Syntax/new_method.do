@@ -9,7 +9,6 @@ group, and entrant/exiter shares by year (sigmas-kg.xlsx).
 clear all
 set more off
 
-cd "C:\Users\mh2892\Documents\CEX"
 
 // Load each SCF summary extract, apply value labels, and set year to the
 // income year (survey year - 1)
