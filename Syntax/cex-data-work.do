@@ -7,7 +7,7 @@ comparison), then writes 2021 income summary tables.
 
 clear all
 set more off
-cd "C:\Users\mh2892\Documents\CEX"
+
 
 	// append_upper: appends an FMLI file after upper-casing its variable names,
 	// because variable-name case differs across years.
