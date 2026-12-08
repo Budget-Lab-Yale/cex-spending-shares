@@ -9,7 +9,7 @@
 clear all
 set more off
 
-cd "C:\Users\mh2892\Documents\CEX"
+cd "FILE PATH HERE"
 
 do "Syntax/cleaning-and-merging.do"
 do "Syntax/cex-data-work.do"
