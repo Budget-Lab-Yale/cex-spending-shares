@@ -16,7 +16,6 @@ Each sheet has three measures:
 clear all
 set more off
 
-cd "C:\Users\mh2892\Documents\CEX"
 
 use "raw-data/cex-all-years-full.dta", clear
 
