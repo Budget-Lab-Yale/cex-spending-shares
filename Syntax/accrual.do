@@ -9,7 +9,6 @@ portfolio of equity + real estate + bonds.
 clear all
 set more off
 
-cd "C:\Users\mh2892\Documents\CEX"
 
 local multiplier = 1000000   // Z.1 series are in millions of dollars
 
