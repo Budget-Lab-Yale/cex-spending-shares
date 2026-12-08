@@ -8,7 +8,6 @@ of deltas. All images go to working-data/graphs.
 clear all
 set more off
 
-cd "C:\Users\mh2892\Documents\CEX"
 
 use "working-data/expen_dec_spending", clear
 twoway (line decile_share_expen year if decile_expen == 1, sort) ///
