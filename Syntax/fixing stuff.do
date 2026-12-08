@@ -2,8 +2,6 @@ clear all
 set more off 
 
 
-cd "C:\Users\mh2892\Documents\CEX"
-
 	cap program drop append_upper
 program define append_upper
 	args filepath
